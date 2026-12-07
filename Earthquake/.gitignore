@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+*.db
+searches.db
+database.db
+earthquake.db
+.DS_Store
