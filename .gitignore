@@ -6,3 +6,4 @@ env/
 searches.db
 *.db
 .DS_Store.vs/
+.vs/
