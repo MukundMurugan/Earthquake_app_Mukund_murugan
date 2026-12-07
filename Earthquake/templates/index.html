@@ -1,0 +1,203 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Earthquake Monitor</title>
+
+    <!-- Bootstrap CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        body {
+            padding-top: 40px;
+            background: #f6f8fa;
+        }
+
+        .card {
+            margin-bottom: 20px;
+        }
+
+        .map-container {
+            height: 600px;
+        }
+
+        .small-note {
+            font-size: 0.9rem;
+            color: #666;
+        }
+    </style>
+
+    <!-- Auto-refresh toggle (meta refresh will be injected by JS if enabled) -->
+</head>
+<body>
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8">
+                <h1 class="mb-3">🌍 Earthquake Monitor</h1>
+
+                <div class="card p-3">
+                    <form method="POST">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label">Keyword / Place</label>
+                                <input class="form-control" type="text" name="keyword" placeholder="e.g., Japan, California, Turkey">
+                                <div class="small-note">Leave empty to show all earthquakes in chosen time range.</div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Time range</label>
+                                <select name="time_range" class="form-select">
+                                    <option value="1h">Last 1 hour</option>
+                                    <option value="24h" selected>Last 24 hours</option>
+                                    <option value="7d">Last 7 days</option>
+                                    <option value="30d">Last 30 days</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Auto-refresh</label>
+                                <div class="input-group">
+                                    <div class="form-check form-switch ms-2">
+                                        <input class="form-check-input" id="autoRefreshToggle" type="checkbox">
+                                        <label class="form-check-label" for="autoRefreshToggle">30s</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Min magnitude</label>
+                                <input class="form-control" type="number" step="0.1" name="min_mag" placeholder="e.g., 2.5">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Max magnitude</label>
+                                <input class="form-control" type="number" step="0.1" name="max_mag" placeholder="e.g., 7.0">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Radius search?</label>
+                                <div class="input-group">
+                                    <div class="form-check form-switch ms-2">
+                                        <input class="form-check-input" name="use_radius" id="radiusToggle" type="checkbox">
+                                        <label class="form-check-label" for="radiusToggle">Enable</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Radius (km)</label>
+                                <input class="form-control" type="number" step="10" name="radius_km" value="500">
+                            </div>
+
+                            <div class="col-12 mt-3">
+                                <button class="btn btn-primary" type="submit">Search</button>
+                                <a class="btn btn-outline-secondary" href="/">Reset</a>
+                            </div>
+
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Map -->
+                <div class="card">
+                    <div class="card-body">
+                        {% if map_html %}
+                        <div class="map-container">
+                            {{ map_html|safe }}
+                        </div>
+                        {% else %}
+                        <p class="text-muted">No map to display yet — perform a search above.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Results list -->
+                <div class="card">
+                    <div class="card-body">
+                        <h5>Results</h5>
+                        {% if earthquakes %}
+                        <ul class="list-group">
+                            {% for e in earthquakes %}
+                            <li class="list-group-item">
+                                <strong>{{ e.place }}</strong> — Mag: {{ e.mag if e.get('mag') is not none else e.get('mag') }}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="text-muted">No earthquakes found for that query.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="col-md-4">
+                <div class="card p-3">
+                    <h5>Recent searches</h5>
+                    <ul class="list-group">
+                        {% for r, created in recent %}
+                        <li class="list-group-item">
+                            {{ r }} <br><small class="text-muted">{{ created }}</small>
+                        </li>
+                        {% else %}
+                        <li class="list-group-item text-muted">No recent searches</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="card p-3 mt-3">
+                    <h6>Notes</h6>
+                    <p class="small">
+                        This app uses USGS public feeds and OpenStreetMap Nominatim geocoding.
+                        Use radius search to find quakes around a place; otherwise keyword filters the place text returned by USGS.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS (optional) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Auto-refresh JS (30s) -->
+    <script>
+  const toggle = document.getElementById('autoRefreshToggle');
+  // persist toggle in session storage
+  toggle.addEventListener('change', () => {
+    sessionStorage.setItem('autoRefresh', toggle.checked ? '1' : '0');
+    if (toggle.checked) {
+      startAutoRefresh();
+    } else {
+      stopAutoRefresh();
+    }
+  });
+
+  let refreshTimer = null;
+  function startAutoRefresh() {
+    stopAutoRefresh();
+    refreshTimer = setInterval(() => {
+      // post the current form again (simple approach: reload page)
+      // keep query params intact by reloading
+      location.reload();
+    }, 30000); // 30 seconds
+  }
+  function stopAutoRefresh() {
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
+  // restore toggle state on page load
+  window.addEventListener('load', () => {
+    const val = sessionStorage.getItem('autoRefresh');
+    if (val === '1') {
+      toggle.checked = true;
+      startAutoRefresh();
+    }
+  });
+    </script>
+</body>
+</html>
